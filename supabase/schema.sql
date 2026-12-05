@@ -117,6 +117,17 @@ create policy "own shifts write" on public.shifts
   for all using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_member());
 
 -- ---------------------------------------------------------------------------
+-- テーブル権限: 新しい Supabase プロジェクトでは SQL で作ったテーブルに
+-- 自動で権限が付かないため明示する（ログインした人だけ。中身の制限は上の RLS）
+-- ---------------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, update on public.workplaces to authenticated;
+grant select, insert, update, delete on public.events to authenticated;
+grant select, insert, update, delete on public.shifts to authenticated;
+grant execute on function public.is_member() to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- 2人を招待したあとに実行（メールアドレスを書き換える）
 -- ---------------------------------------------------------------------------
 -- insert into public.profiles (id, display_name, color, has_shifts)
