@@ -120,7 +120,13 @@ class SupabaseApi implements Api {
   }
   async sendPasswordReset(email: string) {
     const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
-    if (error) throw new Error(`メールを送れませんでした（${error.message}）`);
+    if (!error) return;
+    // Supabase 標準のメール送信は1時間あたりの通数がとても少ない
+    if (error.code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message))
+      throw new Error('メールの送りすぎで一時的に止められています。1時間ほど待ってから、1回だけ押してください。');
+    if (error.status === 429)
+      throw new Error('続けて押しすぎました。1分ほど待ってからもう一度押してください。');
+    throw new Error(`メールを送れませんでした（${error.message}）`);
   }
   async signOut() {
     await this.sb.auth.signOut();
