@@ -94,7 +94,7 @@ export default function DayPage() {
         <Link className="btn btn-primary" to={`/event/new?date=${date}`}>
           ＋ 予定を追加
         </Link>
-        {me.has_shifts && (
+        {workplaces.length > 0 && (
           <Link className="btn" to={`/shift/new?date=${date}`}>
             ＋ シフトを追加
           </Link>

@@ -49,8 +49,11 @@ export function calcPay(wp: PayInput, start: string, end: string, breakMinutes: 
   return { durationMinutes: duration, workMinutes: normal + night, nightMinutes: night, pay: Math.round(pay) };
 }
 
-/** シフトの給料見込み。時給を後から変えても反映されるよう、今の勤務先設定で計算し直す */
-export function shiftPay(s: Shift, workplaces: Workplace[]): number {
+/**
+ * シフトの給料見込み。時給を後から変えても反映されるよう、今の勤務先設定で計算する。
+ * 相手のシフトは勤務先（時給）が読めないので null。
+ */
+export function shiftPay(s: Shift, workplaces: Workplace[]): number | null {
   const wp = workplaces.find((w) => w.id === s.workplace_id);
-  return wp ? calcPay(wp, s.start_time, s.end_time, s.break_minutes).pay : s.estimated_pay;
+  return wp ? calcPay(wp, s.start_time, s.end_time, s.break_minutes).pay : null;
 }

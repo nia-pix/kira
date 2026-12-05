@@ -1,11 +1,11 @@
 import type { CalEvent, Color, Profile, Shift, Workplace } from './types';
-import { formatRange, span } from './time';
+import { formatRange, parseISODate, span, toISODate, toMinutes } from './time';
 import type { Interval } from './freeTime';
 import { shiftPay } from './pay';
 
 export type Tone = Color | 'both';
 
-/** カレンダー表示用に予定とシフトをまとめた1件 */
+/** カレンダー表示用に予定とシフトをまとめた1件（複数日の予定は日ごとに1件ずつ） */
 export interface DayItem {
   key: string;
   kind: 'event' | 'shift';
@@ -16,10 +16,60 @@ export interface DayItem {
   ownerId: string | null;
   title: string;
   label: string;
+  /** その日の中での開始・終了（null = その日の頭から／終わりまで） */
   start: string | null;
   end: string | null;
+  /** 終日扱い（時刻なし、または複数日の途中の日） */
+  allDay: boolean;
+  /** 複数日の予定の一部 */
+  multiDay: boolean;
+  /** 複数日の予定の2日目以降 */
+  continued: boolean;
   memo: string | null;
   sub?: string;
+}
+
+const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+
+function eventDays(e: CalEvent): string[] {
+  if (!e.end_date || e.end_date <= e.date) return [e.date];
+  const days: string[] = [];
+  const end = parseISODate(e.end_date);
+  for (const d = parseISODate(e.date); d <= end && days.length < 62; d.setDate(d.getDate() + 1)) days.push(toISODate(d));
+  return days;
+}
+
+function eventItems(e: CalEvent, tone: Tone): DayItem[] {
+  const days = eventDays(e);
+  const multi = days.length > 1;
+  return days.map((day, i) => {
+    const first = i === 0;
+    const last = i === days.length - 1;
+    const start = multi ? (first ? e.start_time : null) : e.start_time;
+    const end = multi ? (last ? e.end_time : null) : e.end_time;
+    let label = formatRange(e.start_time, e.end_time);
+    if (multi) {
+      const range = `${md(e.date)}〜${md(e.end_date!)}`;
+      label = first && start ? `${start}〜（${range}）` : last && end ? `〜${end}（${range}）` : `終日（${range}）`;
+    }
+    return {
+      key: `e-${e.id}-${day}`,
+      kind: 'event' as const,
+      id: e.id,
+      date: day,
+      tone,
+      ownerId: e.owner_id,
+      title: e.title,
+      label,
+      start,
+      end,
+      allDay: !start && !end,
+      multiDay: multi,
+      continued: !first,
+      memo: e.memo,
+      sub: multi ? `${e.category}・${days.length}日間` : e.category,
+    };
+  });
 }
 
 export function buildItems(
@@ -30,22 +80,9 @@ export function buildItems(
 ): Map<string, DayItem[]> {
   const color = (id: string | null): Tone => (id == null ? 'both' : profiles.find((p) => p.id === id)?.color ?? 'coral');
   const all: DayItem[] = [
-    ...events.map<DayItem>((e) => ({
-      key: `e-${e.id}`,
-      kind: 'event',
-      id: e.id,
-      date: e.date,
-      tone: color(e.owner_id),
-      ownerId: e.owner_id,
-      title: e.title,
-      label: formatRange(e.start_time, e.end_time),
-      start: e.start_time,
-      end: e.end_time,
-      memo: e.memo,
-      sub: e.category,
-    })),
+    ...events.flatMap((e) => eventItems(e, color(e.owner_id))),
     ...shifts.map<DayItem>((s) => {
-      const wp = workplaces.find((w) => w.id === s.workplace_id);
+      const pay = shiftPay(s, workplaces);
       return {
         key: `s-${s.id}`,
         kind: 'shift',
@@ -53,16 +90,21 @@ export function buildItems(
         date: s.date,
         tone: color(s.user_id),
         ownerId: s.user_id,
-        title: wp?.name ?? 'バイト',
+        title: s.workplace_name || 'バイト',
         label: formatRange(s.start_time, s.end_time),
         start: s.start_time,
         end: s.end_time,
+        allDay: false,
+        multiDay: false,
+        continued: false,
         memo: s.memo,
-        sub: `シフト・${shiftPay(s, workplaces).toLocaleString('ja-JP')}円見込み`,
+        // 給料は本人にだけ（相手の勤務先＝時給は読めないので pay は null）
+        sub: pay == null ? 'シフト' : `シフト・${pay.toLocaleString('ja-JP')}円見込み`,
       };
     }),
   ];
-  all.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  // 終日・複数日 → 時刻順
+  all.sort((a, b) => Number(b.allDay) - Number(a.allDay) || (a.start ?? '').localeCompare(b.start ?? ''));
   const byDate = new Map<string, DayItem[]>();
   for (const it of all) {
     const list = byDate.get(it.date) ?? [];
@@ -76,7 +118,14 @@ export function buildItems(
 export function busyIntervals(items: DayItem[], profileId: string): Interval[] {
   return items
     .filter((it) => it.ownerId === profileId || it.ownerId === null)
-    .map<Interval>((it) => (it.start && it.end ? span(it.start, it.end) : it.start ? [toMin(it.start), toMin(it.start) + 60] : [0, 1440]));
+    .map<Interval>((it) => {
+      if (it.start && it.end) return span(it.start, it.end);
+      if (it.start) {
+        // 開始だけ：複数日の初日なら日の終わりまで、1日の予定なら1時間とみなす
+        const s = toMinutes(it.start);
+        return [s, it.multiDay ? 1440 : s + 60];
+      }
+      if (it.end) return [0, toMinutes(it.end)];
+      return [0, 1440];
+    });
 }
-
-const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));

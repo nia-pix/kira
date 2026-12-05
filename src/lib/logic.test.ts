@@ -5,9 +5,9 @@ import { commonFreeSlots } from './freeTime';
 import type { Workplace } from './types';
 
 const wps: Workplace[] = [
-  { id: 'buzz', name: 'バズストア', keyword: 'バズ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [{ atLeast: 361, break: 45 }], default_start: null, default_end: null, sort_order: 1 },
-  { id: 'kara', name: 'カラオケ', keyword: 'カラオケ', hourly_wage: 1250, late_night_rate: 1.25, break_rule: [{ atLeast: 480, break: 30 }], default_start: null, default_end: null, sort_order: 2 },
-  { id: 'niko', name: 'ニコラシカ', keyword: 'ニコラシカ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [], default_start: '18:00', default_end: '23:00', sort_order: 3 },
+  { id: 'buzz', user_id: 'a', name: 'バズストア', keyword: 'バズ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [{ atLeast: 361, break: 45 }], default_start: null, default_end: null, sort_order: 1 },
+  { id: 'kara', user_id: 'a', name: 'カラオケ', keyword: 'カラオケ', hourly_wage: 1250, late_night_rate: 1.25, break_rule: [{ atLeast: 480, break: 30 }], default_start: null, default_end: null, sort_order: 2 },
+  { id: 'niko', user_id: 'a', name: 'ニコラシカ', keyword: 'ニコラシカ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [], default_start: '18:00', default_end: '23:00', sort_order: 3 },
 ];
 const opts = { year: 2026, month: 12, workplaces: wps, togetherKeywords: ['ゆうくん'] };
 

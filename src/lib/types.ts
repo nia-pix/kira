@@ -16,8 +16,10 @@ export interface BreakRule {
   break: number;
 }
 
+/** バイト先。時給を含むので本人だけが読める（RLS） */
 export interface Workplace {
   id: string;
+  user_id: string;
   name: string;
   keyword: string;
   hourly_wage: number;
@@ -34,9 +36,11 @@ export interface CalEvent {
   owner_id: string | null;
   title: string;
   category: Category;
-  /** YYYY-MM-DD */
+  /** YYYY-MM-DD（複数日なら初日） */
   date: string;
-  /** HH:MM / null = 終日 */
+  /** 複数日の予定の最終日。null = 1日だけ */
+  end_date: string | null;
+  /** HH:MM / null = 終日。複数日なら start は初日、end は最終日の時刻 */
   start_time: string | null;
   end_time: string | null;
   memo: string | null;
@@ -51,10 +55,11 @@ export interface Shift {
   start_time: string;
   end_time: string;
   break_minutes: number;
-  estimated_pay: number;
+  /** 勤務先の名前（相手のカレンダー表示用。相手はバイト先テーブル＝時給を読めないため） */
+  workplace_name: string;
   memo: string | null;
 }
 
 export type NewEvent = Omit<CalEvent, 'id'> & { id?: string };
-export type NewWorkplace = Omit<Workplace, 'id'> & { id?: string };
+export type NewWorkplace = Omit<Workplace, 'id' | 'user_id'> & { id?: string };
 export type NewShift = Omit<Shift, 'id'> & { id?: string };

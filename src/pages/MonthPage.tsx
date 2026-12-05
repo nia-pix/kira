@@ -87,6 +87,7 @@ function Chip({ item }: { item: DayItem }) {
   const time = item.start ? item.start.replace(/^0/, '') : '';
   return (
     <span className={`chip tone-${item.tone} ${item.kind === 'shift' ? 'is-shift' : ''}`}>
+      {item.continued && <span className="chip-time">→</span>}
       {time && <span className="chip-time">{time}</span>}
       {item.title}
     </span>

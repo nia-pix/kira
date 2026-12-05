@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useApp } from '../lib/store';
 import { CATEGORIES, type Category } from '../lib/types';
-import { todayISO } from '../lib/time';
+import { parseISODate, todayISO } from '../lib/time';
 
 type OwnerChoice = string | 'both';
 
@@ -18,6 +18,7 @@ export default function EventFormPage() {
   const [owner, setOwner] = useState<OwnerChoice>(me.id);
   const [category, setCategory] = useState<Category>('その他');
   const [date, setDate] = useState(params.get('date') ?? todayISO());
+  const [endDate, setEndDate] = useState(params.get('date') ?? todayISO());
   const [allDay, setAllDay] = useState(false);
   const [start, setStart] = useState('10:00');
   const [end, setEnd] = useState('12:00');
@@ -36,6 +37,7 @@ export default function EventFormPage() {
       setOwner(e.owner_id ?? 'both');
       setCategory(e.category);
       setDate(e.date);
+      setEndDate(e.end_date ?? e.date);
       setAllDay(!e.start_time);
       if (e.start_time) setStart(e.start_time);
       if (e.end_time) setEnd(e.end_time);
@@ -52,6 +54,10 @@ export default function EventFormPage() {
 
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
+    if (endDate < date) {
+      setError('終了日が開始日より前になっています');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -61,6 +67,7 @@ export default function EventFormPage() {
         owner_id: owner === 'both' ? null : owner,
         category,
         date,
+        end_date: endDate > date ? endDate : null,
         start_time: allDay ? null : start,
         end_time: allDay ? null : end || null,
         memo: memo.trim() || null,
@@ -83,6 +90,9 @@ export default function EventFormPage() {
       setBusy(false);
     }
   };
+
+  const multiDay = endDate > date;
+  const days = multiDay ? Math.round((parseISODate(endDate).getTime() - parseISODate(date).getTime()) / 86400000) + 1 : 1;
 
   const ordered = [...profiles].sort((a, b) => (a.color === 'coral' ? 0 : 1) - (b.color === 'coral' ? 0 : 1));
 
@@ -128,10 +138,27 @@ export default function EventFormPage() {
               ))}
             </div>
           </div>
-          <label className="field">
-            <span>日付</span>
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-          </label>
+          <div className="row">
+            <label className="field">
+              <span>{multiDay ? '開始日' : '日付'}</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  // 1日の予定のまま日付を変えたら終了日もついてくる
+                  if (!multiDay || endDate < v) setEndDate(v);
+                  setDate(v);
+                }}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>終了日</span>
+              <input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value || date)} required />
+            </label>
+          </div>
+          {multiDay && <p className="muted small">{days}日間の予定としてカレンダーの毎日に表示されます</p>}
           <label className="check">
             <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
             終日
@@ -139,11 +166,11 @@ export default function EventFormPage() {
           {!allDay && (
             <div className="row">
               <label className="field">
-                <span>開始</span>
+                <span>{multiDay ? '開始（初日）' : '開始'}</span>
                 <input type="time" value={start} onChange={(e) => setStart(e.target.value)} required />
               </label>
               <label className="field">
-                <span>終了</span>
+                <span>{multiDay ? '終了（最終日）' : '終了'}</span>
                 <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
               </label>
             </div>

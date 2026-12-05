@@ -94,7 +94,7 @@ export default function ImportPage() {
             start_time: r.start_time,
             end_time: r.end_time,
             break_minutes: r.break_minutes,
-            estimated_pay: rowPay(r, workplaces)?.pay ?? 0,
+            workplace_name: workplaces.find((w) => w.id === r.workplace_id)?.name ?? '',
             memo: null,
           });
         } else {
@@ -103,6 +103,7 @@ export default function ImportPage() {
             title: r.title,
             category: r.together ? '二人' : r.category,
             date: r.date,
+            end_date: null,
             start_time: r.start_time,
             end_time: r.end_time,
             memo: null,

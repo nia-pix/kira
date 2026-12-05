@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useApp } from '../lib/store';
 import { calcPay, defaultBreakMinutes } from '../lib/pay';
-import { formatHours, span, todayISO, yen } from '../lib/time';
+import { formatDateJa, formatHours, formatRange, span, todayISO, yen } from '../lib/time';
 
 export default function ShiftFormPage() {
   const { id } = useParams();
@@ -20,6 +20,7 @@ export default function ShiftFormPage() {
   const [breakMin, setBreakMin] = useState(0);
   const [breakTouched, setBreakTouched] = useState(!!id);
   const [memo, setMemo] = useState('');
+  const [savedName, setSavedName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +32,7 @@ export default function ShiftFormPage() {
         return;
       }
       setOwnerId(s.user_id);
+      setSavedName(s.workplace_name);
       setWorkplaceId(s.workplace_id);
       setDate(s.date);
       setStart(s.start_time);
@@ -68,7 +70,7 @@ export default function ShiftFormPage() {
         start_time: start,
         end_time: end,
         break_minutes: breakMin,
-        estimated_pay: pay.pay,
+        workplace_name: wp?.name ?? '',
         memo: memo.trim() || null,
       });
       navigate(`/day/${date}`, { replace: true });
@@ -98,9 +100,19 @@ export default function ShiftFormPage() {
       </header>
       {!loaded && !error ? (
         <p className="muted">読み込み中…</p>
+      ) : readOnly ? (
+        // 相手のシフト：日時と勤務先だけ（時給・給料は本人だけ）
+        <section className="card">
+          <p className="item-title">{savedName || 'バイト'}</p>
+          <p>
+            {formatDateJa(date)} {formatRange(start, end)}
+          </p>
+          {breakMin > 0 && <p className="muted small">休憩 {breakMin}分</p>}
+          {memo && <p className="item-memo">{memo}</p>}
+        </section>
       ) : (
         <form className="form" onSubmit={submit}>
-          <fieldset disabled={readOnly} className="fieldset">
+          <fieldset className="fieldset">
             <div className="field">
               <span>勤務先</span>
               <div className="seg">
@@ -160,17 +172,13 @@ export default function ShiftFormPage() {
             </label>
           </fieldset>
           {error && <p className="error">{error}</p>}
-          {!readOnly && (
-            <>
-              <button className="btn btn-primary" disabled={busy || !pay}>
-                保存
-              </button>
-              {id && (
-                <button type="button" className="btn btn-danger" onClick={remove} disabled={busy}>
-                  削除
-                </button>
-              )}
-            </>
+          <button className="btn btn-primary" disabled={busy || !pay}>
+            保存
+          </button>
+          {id && (
+            <button type="button" className="btn btn-danger" onClick={remove} disabled={busy}>
+              削除
+            </button>
           )}
         </form>
       )}

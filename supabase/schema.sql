@@ -28,6 +28,7 @@ $$;
 -- ---------------------------------------------------------------------------
 -- events: owner_id が NULL なら「二人の予定」
 -- start_time / end_time が NULL なら終日
+-- end_date: 複数日の予定（旅行など）の最終日。NULL なら1日だけ
 -- ---------------------------------------------------------------------------
 create table if not exists public.events (
   id uuid primary key default gen_random_uuid(),
@@ -35,6 +36,7 @@ create table if not exists public.events (
   title text not null,
   category text not null default 'その他' check (category in ('仕事', '学校', '二人', 'その他')),
   date date not null,
+  end_date date check (end_date is null or end_date >= date),
   start_time time,
   end_time time,
   memo text,
@@ -44,13 +46,14 @@ create table if not exists public.events (
 create index if not exists events_date_idx on public.events (date);
 
 -- ---------------------------------------------------------------------------
--- workplaces: 勤務先マスタ
+-- workplaces: バイト先。時給が入っているので本人しか読めない（RLS）
 -- break_rule: [{"atLeast": 分, "break": 分}, ...] 勤務時間が atLeast 分以上なら break 分の休憩
 -- ---------------------------------------------------------------------------
 create table if not exists public.workplaces (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade default auth.uid(),
   name text not null,
-  keyword text not null unique,
+  keyword text not null,
   hourly_wage integer not null,
   late_night_rate numeric(4, 2) not null default 1.25,
   break_rule jsonb not null default '[]'::jsonb,
@@ -60,14 +63,11 @@ create table if not exists public.workplaces (
   sort_order integer not null default 0
 );
 
-insert into public.workplaces (name, keyword, hourly_wage, late_night_rate, break_rule, sort_order) values
-  ('バズストア', 'バズ', 1500, 1.25, '[{"atLeast": 361, "break": 45}]', 1),
-  ('カラオケ', 'カラオケ', 1250, 1.25, '[{"atLeast": 480, "break": 30}]', 2),
-  ('ニコラシカ', 'ニコラシカ', 1500, 1.25, '[]', 3)
-on conflict (keyword) do nothing;
+create unique index if not exists workplaces_user_keyword_idx on public.workplaces (user_id, keyword);
 
 -- ---------------------------------------------------------------------------
 -- shifts: end_time <= start_time なら日をまたぐ勤務（例 19:00〜24:00 は end=00:00）
+-- 日時と勤務先名は2人で共有。給料は本人の画面で本人の時給から計算する
 -- ---------------------------------------------------------------------------
 create table if not exists public.shifts (
   id uuid primary key default gen_random_uuid(),
@@ -77,7 +77,7 @@ create table if not exists public.shifts (
   start_time time not null,
   end_time time not null,
   break_minutes integer not null default 0 check (break_minutes >= 0),
-  estimated_pay integer not null default 0,
+  workplace_name text not null default '',
   memo text,
   created_at timestamptz not null default now()
 );
@@ -102,25 +102,22 @@ drop policy if exists "members all events" on public.events;
 create policy "members all events" on public.events
   for all using (public.is_member()) with check (public.is_member());
 
-drop policy if exists "members read workplaces" on public.workplaces;
-create policy "members read workplaces" on public.workplaces
-  for select using (public.is_member());
-drop policy if exists "members update workplaces" on public.workplaces;
-create policy "members update workplaces" on public.workplaces
-  for update using (public.is_member()) with check (public.is_member());
-drop policy if exists "members insert workplaces" on public.workplaces;
-create policy "members insert workplaces" on public.workplaces
-  for insert with check (public.is_member());
-drop policy if exists "members delete workplaces" on public.workplaces;
-create policy "members delete workplaces" on public.workplaces
-  for delete using (public.is_member());
+drop policy if exists "own workplaces" on public.workplaces;
+create policy "own workplaces" on public.workplaces
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_member());
 
 drop policy if exists "members read shifts" on public.shifts;
 create policy "members read shifts" on public.shifts
   for select using (public.is_member());
 drop policy if exists "own shifts write" on public.shifts;
 create policy "own shifts write" on public.shifts
-  for all using (user_id = auth.uid()) with check (user_id = auth.uid() and public.is_member());
+  for all using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and public.is_member()
+    -- 自分のバイト先にだけシフトを登録できる
+    and exists (select 1 from public.workplaces w where w.id = workplace_id and w.user_id = auth.uid())
+  );
 
 -- ---------------------------------------------------------------------------
 -- テーブル権限: 新しい Supabase プロジェクトでは SQL で作ったテーブルに
@@ -140,3 +137,13 @@ grant execute on function public.is_member() to authenticated;
 --   select id, '未芽', 'coral', true from auth.users where email = 'mime@example.com';
 -- insert into public.profiles (id, display_name, color, has_shifts)
 --   select id, 'ゆうくん', 'blue', false from auth.users where email = 'yuu@example.com';
+--
+-- 未芽のバイト先（時給はあとでアプリの「設定」から変えられる）
+-- insert into public.workplaces (user_id, name, keyword, hourly_wage, late_night_rate, break_rule, sort_order)
+--   select p.id, v.name, v.keyword, v.wage, 1.25, v.rule::jsonb, v.ord
+--   from public.profiles p,
+--     (values ('バズストア', 'バズ', 1500, '[{"atLeast": 361, "break": 45}]', 1),
+--             ('カラオケ', 'カラオケ', 1250, '[{"atLeast": 480, "break": 30}]', 2),
+--             ('ニコラシカ', 'ニコラシカ', 1500, '[]', 3)) as v(name, keyword, wage, rule, ord)
+--   where p.display_name = '未芽'
+--   on conflict do nothing;

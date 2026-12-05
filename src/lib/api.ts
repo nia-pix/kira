@@ -145,6 +145,8 @@ class SupabaseApi implements Api {
     const res = id ? await this.sb.from('workplaces').update(rest).eq('id', id) : await this.sb.from('workplaces').insert(rest);
     if (res.error?.code === '23505') throw new Error('同じキーワードのバイト先がもうあります');
     check(res);
+    // 名前を変えたら、相手のカレンダーに出る名前（shifts.workplace_name）も合わせる
+    if (id) check(await this.sb.from('shifts').update({ workplace_name: rest.name }).eq('workplace_id', id));
   }
   async deleteWorkplace(id: string) {
     const res = await this.sb.from('workplaces').delete().eq('id', id);
@@ -153,7 +155,14 @@ class SupabaseApi implements Api {
   }
   async listEvents(from: string, to: string) {
     const rows = check(
-      await this.sb.from('events').select('*').gte('date', from).lte('date', to).order('date').order('start_time', { nullsFirst: true }),
+      await this.sb
+        .from('events')
+        .select('*')
+        // 期間と重なる予定（複数日の予定は初日が期間より前でも拾う）
+        .lte('date', to)
+        .or(`date.gte.${from},end_date.gte.${from}`)
+        .order('date')
+        .order('start_time', { nullsFirst: true }),
     ) as CalEvent[];
     return rows.map(normEvent);
   }
@@ -212,9 +221,9 @@ const DEMO_PROFILES: Profile[] = [
   { id: 'demo-b', display_name: 'ゆうくん', color: 'blue', has_shifts: false },
 ];
 const DEMO_WORKPLACES: Workplace[] = [
-  { id: 'wp-buzz', name: 'バズストア', keyword: 'バズ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [{ atLeast: 361, break: 45 }], default_start: null, default_end: null, sort_order: 1 },
-  { id: 'wp-kara', name: 'カラオケ', keyword: 'カラオケ', hourly_wage: 1250, late_night_rate: 1.25, break_rule: [{ atLeast: 480, break: 30 }], default_start: null, default_end: null, sort_order: 2 },
-  { id: 'wp-niko', name: 'ニコラシカ', keyword: 'ニコラシカ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [], default_start: null, default_end: null, sort_order: 3 },
+  { id: 'wp-buzz', user_id: 'demo-a', name: 'バズストア', keyword: 'バズ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [{ atLeast: 361, break: 45 }], default_start: null, default_end: null, sort_order: 1 },
+  { id: 'wp-kara', user_id: 'demo-a', name: 'カラオケ', keyword: 'カラオケ', hourly_wage: 1250, late_night_rate: 1.25, break_rule: [{ atLeast: 480, break: 30 }], default_start: null, default_end: null, sort_order: 2 },
+  { id: 'wp-niko', user_id: 'demo-a', name: 'ニコラシカ', keyword: 'ニコラシカ', hourly_wage: 1500, late_night_rate: 1.25, break_rule: [], default_start: null, default_end: null, sort_order: 3 },
 ];
 
 interface DemoState {
@@ -281,13 +290,17 @@ class DemoApi implements Api {
     return DEMO_PROFILES;
   }
   async listWorkplaces() {
-    return [...(this.load().workplaces ?? DEMO_WORKPLACES)].sort((a, b) => a.sort_order - b.sort_order);
+    // 本番の RLS と同じく、自分のバイト先だけ
+    const s = this.load();
+    return (s.workplaces ?? DEMO_WORKPLACES).filter((w) => w.user_id === s.userId).sort((a, b) => a.sort_order - b.sort_order);
   }
   async saveWorkplace(w: NewWorkplace) {
     const s = this.load();
     const list = s.workplaces ?? [...DEMO_WORKPLACES];
-    if (list.some((x) => x.keyword === w.keyword && x.id !== w.id)) throw new Error('同じキーワードのバイト先がもうあります');
-    s.workplaces = w.id ? list.map((x) => (x.id === w.id ? ({ ...x, ...w } as Workplace) : x)) : [...list, { ...w, id: uid() }];
+    const me = s.userId ?? '';
+    if (list.some((x) => x.user_id === me && x.keyword === w.keyword && x.id !== w.id)) throw new Error('同じキーワードのバイト先がもうあります');
+    s.workplaces = w.id ? list.map((x) => (x.id === w.id ? ({ ...x, ...w } as Workplace) : x)) : [...list, { ...w, id: uid(), user_id: me }];
+    if (w.id) s.shifts = s.shifts.map((x) => (x.workplace_id === w.id ? { ...x, workplace_name: w.name } : x));
     this.save(s);
   }
   async deleteWorkplace(id: string) {
@@ -298,7 +311,7 @@ class DemoApi implements Api {
   }
   async listEvents(from: string, to: string) {
     return this.load()
-      .events.filter((e) => e.date >= from && e.date <= to)
+      .events.filter((e) => e.date <= to && (e.end_date ?? e.date) >= from)
       .sort((a, b) => (a.date + (a.start_time ?? '')).localeCompare(b.date + (b.start_time ?? '')));
   }
   async getEvent(id: string) {

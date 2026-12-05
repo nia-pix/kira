@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { todayISO } from '../lib/time';
 
 export default function Layout() {
-  const { me } = useApp();
+  const { me, workplaces } = useApp();
   const loc = useLocation();
   const dayMatch = loc.pathname.match(/^\/day\/(\d{4}-\d{2}-\d{2})/);
   const newDate = dayMatch?.[1] ?? todayISO();
@@ -24,7 +24,7 @@ export default function Layout() {
           <span className="tab-icon" aria-hidden>＋</span>
           予定を追加
         </NavLink>
-        {me.has_shifts && (
+        {workplaces.length > 0 && (
           <NavLink to="/import" className="tab">
             <span className="tab-icon" aria-hidden>⇣</span>
             シフト取込
