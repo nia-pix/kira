@@ -807,3 +807,20 @@ textarea.mono {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+.notice {
+  font-size: 0.9rem;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--blue-bg);
+  color: var(--blue-ink);
+}
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-decoration: underline;
+  padding: 8px;
+}

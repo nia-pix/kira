@@ -61,6 +61,15 @@
    ```
 3. **Vercel**：リポジトリをインポートし、環境変数 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` を設定（Framework: Vite）
 
+### ログインまわり
+
+- 招待メール・パスワード再設定メールのリンクを開くと、アプリがURLのトークンを読んでログインし、**パスワード設定画面**を出す。設定後はカレンダーへ
+- マジックリンクで来た場合は、そのままカレンダーへ
+- 対応するリンクの形：`#access_token=…&type=…`（Supabase 標準）／`?code=…`（PKCE）／`/auth/confirm?token_hash=…&type=…`（メールテンプレートをカスタムした場合）
+- 期限切れ・使用済みのリンクは、ログイン画面にエラーを表示
+- ログイン画面の「パスワードを忘れた・まだ決めていない」で再設定メールを送れる
+- Supabase 側：Authentication → URL Configuration の **Site URL** をアプリのURLに、**Redirect URLs** に `https://<アプリのURL>/**` を追加しておく
+
 ### デモモード
 
 `VITE_DEMO=1`（または Supabase の環境変数なし）で起動すると、ブラウザの localStorage だけで動きます。

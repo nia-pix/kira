@@ -1,6 +1,14 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { CalEvent, NewEvent, NewShift, Profile, Shift, Workplace } from './types';
 import { shortTime } from './time';
+import { cleanAuthParams, parseAuthRedirect, type AuthLinkType } from './authRedirect';
+
+/** 起動時の URL。supabase-js や router が書き換える前に控えておく */
+const initialHref = typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+
+export type AuthRedirectResult =
+  | { ok: true; type: AuthLinkType; cleanedPath: string }
+  | { ok: false; error: string; cleanedPath: string };
 
 export interface SessionUser {
   id: string;
@@ -10,8 +18,12 @@ export interface SessionUser {
 export interface Api {
   readonly demo: boolean;
   getUser(): Promise<SessionUser | null>;
-  onAuthChange(cb: (u: SessionUser | null) => void): () => void;
+  onAuthChange(cb: (u: SessionUser | null, event: string) => void): () => void;
+  /** 招待・マジックリンク・再設定メールのリンクから来ていればセッションを確立する（来ていなければ null） */
+  handleAuthRedirect(): Promise<AuthRedirectResult | null>;
   signIn(email: string, password: string): Promise<void>;
+  updatePassword(password: string): Promise<void>;
+  sendPasswordReset(email: string): Promise<void>;
   signOut(): Promise<void>;
   listProfiles(): Promise<Profile[]>;
   listWorkplaces(): Promise<Workplace[]>;
@@ -56,16 +68,59 @@ class SupabaseApi implements Api {
     const u = data.session?.user;
     return u ? { id: u.id, email: u.email ?? null } : null;
   }
-  onAuthChange(cb: (u: SessionUser | null) => void) {
-    const { data } = this.sb.auth.onAuthStateChange((_ev, session) => {
+  onAuthChange(cb: (u: SessionUser | null, event: string) => void) {
+    const { data } = this.sb.auth.onAuthStateChange((event, session) => {
       const u = session?.user;
-      cb(u ? { id: u.id, email: u.email ?? null } : null);
+      cb(u ? { id: u.id, email: u.email ?? null } : null, event);
     });
     return () => data.subscription.unsubscribe();
+  }
+  private redirectPromise: Promise<AuthRedirectResult | null> | null = null;
+  handleAuthRedirect() {
+    // StrictMode で effect が2回走ってもトークンを2回使わないよう1回だけ実行
+    this.redirectPromise ??= this.consumeRedirect();
+    return this.redirectPromise;
+  }
+  private async consumeRedirect(): Promise<AuthRedirectResult | null> {
+    const r = parseAuthRedirect(initialHref);
+    if (!r) return null;
+    const cleanedPath = cleanAuthParams(initialHref);
+    window.history.replaceState(window.history.state, '', cleanedPath);
+    if (r.kind === 'error') return { ok: false, error: r.message, cleanedPath };
+    let error: { message: string; code?: string } | null = null;
+    if (r.kind === 'tokens') {
+      ({ error } = await this.sb.auth.setSession({ access_token: r.accessToken, refresh_token: r.refreshToken }));
+    } else if (r.kind === 'otp') {
+      ({ error } = await this.sb.auth.verifyOtp({ token_hash: r.tokenHash, type: r.type }));
+    } else {
+      ({ error } = await this.sb.auth.exchangeCodeForSession(r.code));
+    }
+    if (error) {
+      const expired = error.code === 'otp_expired' || /expired|invalid/i.test(error.message);
+      return {
+        ok: false,
+        cleanedPath,
+        error: expired
+          ? 'リンクの有効期限が切れているか、すでに使われています。もう一度メールを送ってもらってください。'
+          : `ログインできませんでした（${error.message}）`,
+      };
+    }
+    return { ok: true, type: r.type, cleanedPath };
   }
   async signIn(email: string, password: string) {
     const { error } = await this.sb.auth.signInWithPassword({ email, password });
     if (error) throw new Error('メールアドレスかパスワードが違います');
+  }
+  async updatePassword(password: string) {
+    const { error } = await this.sb.auth.updateUser({ password });
+    if (!error) return;
+    if (error.code === 'weak_password') throw new Error('パスワードが弱すぎます。もっと長く、英数字を混ぜてください。');
+    if (error.code === 'same_password') throw new Error('今と同じパスワードです。別のパスワードにしてください。');
+    throw new Error(`パスワードを設定できませんでした（${error.message}）`);
+  }
+  async sendPasswordReset(email: string) {
+    const { error } = await this.sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+    if (error) throw new Error(`メールを送れませんでした（${error.message}）`);
   }
   async signOut() {
     await this.sb.auth.signOut();
@@ -153,7 +208,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 
 class DemoApi implements Api {
   readonly demo = true;
-  private listeners = new Set<(u: SessionUser | null) => void>();
+  private listeners = new Set<(u: SessionUser | null, event: string) => void>();
 
   private load(): DemoState {
     try {
@@ -178,7 +233,7 @@ class DemoApi implements Api {
   async getUser() {
     return this.user(this.load());
   }
-  onAuthChange(cb: (u: SessionUser | null) => void) {
+  onAuthChange(cb: (u: SessionUser | null, event: string) => void) {
     this.listeners.add(cb);
     return () => {
       this.listeners.delete(cb);
@@ -189,13 +244,18 @@ class DemoApi implements Api {
     // デモでは "b" を含むメールならゆうくん、それ以外は未芽としてログイン
     s.userId = /(^|[^a-z])b|yuu/i.test(email) ? 'demo-b' : 'demo-a';
     this.save(s);
-    this.listeners.forEach((l) => l(this.user(s)));
+    this.listeners.forEach((l) => l(this.user(s), 'SIGNED_IN'));
   }
+  async handleAuthRedirect() {
+    return null;
+  }
+  async updatePassword() {}
+  async sendPasswordReset() {}
   async signOut() {
     const s = this.load();
     s.userId = null;
     this.save(s);
-    this.listeners.forEach((l) => l(null));
+    this.listeners.forEach((l) => l(null, 'SIGNED_OUT'));
   }
   async listProfiles() {
     return DEMO_PROFILES;
@@ -257,7 +317,16 @@ function createApi(): Api {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   if (import.meta.env.VITE_DEMO === '1' || !url || !key) return new DemoApi();
-  return new SupabaseApi(createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } }));
+  return new SupabaseApi(
+    createClient(url, key, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        // URL のトークンは handleAuthRedirect で自前で処理する（invite / recovery を見分けるため）
+        detectSessionInUrl: false,
+      },
+    }),
+  );
 }
 
 export const api = createApi();

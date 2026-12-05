@@ -1,15 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, type SessionUser } from './lib/api';
 import { AppContext, type AppData } from './lib/store';
 import type { Profile, Workplace } from './lib/types';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
+import SetPasswordPage from './pages/SetPasswordPage';
+import { needsPassword } from './lib/authRedirect';
 import MonthPage from './pages/MonthPage';
 import DayPage from './pages/DayPage';
 import EventFormPage from './pages/EventFormPage';
 import ShiftFormPage from './pages/ShiftFormPage';
 import ImportPage from './pages/ImportPage';
+
+/** 招待・再設定リンクで入ったがパスワード未設定。リロードしても設定画面に戻れるよう保存しておく */
+const PW_KEY = 'kira-needs-password';
+type PasswordReason = 'invite' | 'recovery';
+function loadPwReason(): PasswordReason | null {
+  try {
+    const v = localStorage.getItem(PW_KEY);
+    return v === 'invite' || v === 'recovery' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function savePwReason(v: PasswordReason | null) {
+  try {
+    if (v) localStorage.setItem(PW_KEY, v);
+    else localStorage.removeItem(PW_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 type State =
   | { status: 'loading' }
@@ -22,10 +44,41 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
   const [state, setState] = useState<State>({ status: 'loading' });
 
+  const [pwReason, setPwReason] = useState<PasswordReason | null>(loadPwReason);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  const requirePassword = (reason: PasswordReason | null) => {
+    savePwReason(reason);
+    setPwReason(reason);
+  };
+
   useEffect(() => {
-    api.getUser().then(setUser);
-    return api.onAuthChange(setUser);
-  }, []);
+    let alive = true;
+    let unsub: (() => void) | undefined;
+    // 1) メールのリンクから来ていればセッションを確立 → 2) 現在のユーザーを取得 → 3) 以降の変化を購読
+    (async () => {
+      const res = await api.handleAuthRedirect();
+      if (!alive) return;
+      if (res) {
+        navigate(res.cleanedPath, { replace: true });
+        if (!res.ok) setLinkError(res.error);
+        // invite / recovery はパスワード設定へ、マジックリンクはそのままカレンダーへ
+        else requirePassword(needsPassword(res.type) ? (res.type as PasswordReason) : null);
+      }
+      setUser(await api.getUser());
+      if (!alive) return;
+      unsub = api.onAuthChange((u, event) => {
+        setUser(u);
+        if (event === 'PASSWORD_RECOVERY') requirePassword('recovery');
+        if (event === 'SIGNED_OUT') requirePassword(null);
+      });
+    })();
+    return () => {
+      alive = false;
+      unsub?.();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // undefined（確認中）/ null（未ログイン）/ ユーザーID を区別して再読み込みする
   const userKey = user === undefined ? '?' : (user?.id ?? '-');
@@ -61,8 +114,20 @@ export default function App() {
     };
   }, [state]);
 
+  if (user && pwReason) {
+    return (
+      <SetPasswordPage
+        reason={pwReason}
+        email={user.email}
+        onDone={() => {
+          requirePassword(null);
+          navigate('/', { replace: true });
+        }}
+      />
+    );
+  }
   if (state.status === 'loading') return <div className="center-screen muted">読み込み中…</div>;
-  if (state.status === 'signedOut') return <LoginPage />;
+  if (state.status === 'signedOut') return <LoginPage linkError={linkError} />;
   if (state.status === 'error')
     return (
       <div className="center-screen">
