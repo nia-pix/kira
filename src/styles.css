@@ -824,3 +824,52 @@ textarea.mono {
   text-decoration: underline;
   padding: 8px;
 }
+
+/* ---------- settings ---------- */
+.settings-section {
+  margin: 16px 0 28px;
+}
+.settings-section h2 {
+  font-size: 0.95rem;
+  margin: 0 0 8px;
+}
+.wp-item {
+  align-items: center;
+}
+.wp-wage {
+  margin-left: auto;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+}
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 0.85rem;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.rule-row input,
+.rule-row select {
+  width: 4.2em !important;
+  min-height: 36px !important;
+  padding: 4px 6px !important;
+}
+.rule-row select {
+  width: auto !important;
+}
+.rule-remove {
+  margin-left: auto;
+  text-decoration: none;
+  font-size: 1rem;
+}
+.wp-wage .item-sub {
+  white-space: nowrap;
+  font-weight: normal;
+}

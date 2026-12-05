@@ -56,4 +56,5 @@ export interface Shift {
 }
 
 export type NewEvent = Omit<CalEvent, 'id'> & { id?: string };
+export type NewWorkplace = Omit<Workplace, 'id'> & { id?: string };
 export type NewShift = Omit<Shift, 'id'> & { id?: string };

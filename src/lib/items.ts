@@ -1,6 +1,7 @@
 import type { CalEvent, Color, Profile, Shift, Workplace } from './types';
 import { formatRange, span } from './time';
 import type { Interval } from './freeTime';
+import { shiftPay } from './pay';
 
 export type Tone = Color | 'both';
 
@@ -57,7 +58,7 @@ export function buildItems(
         start: s.start_time,
         end: s.end_time,
         memo: s.memo,
-        sub: `シフト・${s.estimated_pay.toLocaleString('ja-JP')}円見込み`,
+        sub: `シフト・${shiftPay(s, workplaces).toLocaleString('ja-JP')}円見込み`,
       };
     }),
   ];

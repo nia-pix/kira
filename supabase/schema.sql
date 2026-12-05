@@ -108,6 +108,12 @@ create policy "members read workplaces" on public.workplaces
 drop policy if exists "members update workplaces" on public.workplaces;
 create policy "members update workplaces" on public.workplaces
   for update using (public.is_member()) with check (public.is_member());
+drop policy if exists "members insert workplaces" on public.workplaces;
+create policy "members insert workplaces" on public.workplaces
+  for insert with check (public.is_member());
+drop policy if exists "members delete workplaces" on public.workplaces;
+create policy "members delete workplaces" on public.workplaces
+  for delete using (public.is_member());
 
 drop policy if exists "members read shifts" on public.shifts;
 create policy "members read shifts" on public.shifts
@@ -122,7 +128,7 @@ create policy "own shifts write" on public.shifts
 -- ---------------------------------------------------------------------------
 grant usage on schema public to authenticated;
 grant select, update on public.profiles to authenticated;
-grant select, update on public.workplaces to authenticated;
+grant select, insert, update, delete on public.workplaces to authenticated;
 grant select, insert, update, delete on public.events to authenticated;
 grant select, insert, update, delete on public.shifts to authenticated;
 grant execute on function public.is_member() to authenticated;

@@ -1,4 +1,4 @@
-import type { BreakRule } from './types';
+import type { BreakRule, Shift, Workplace } from './types';
 import { span } from './time';
 
 export interface PayInput {
@@ -47,4 +47,10 @@ export function calcPay(wp: PayInput, start: string, end: string, breakMinutes: 
   const night = nightRaw - Math.max(0, br - normalRaw);
   const pay = (normal / 60) * wp.hourly_wage + (night / 60) * wp.hourly_wage * wp.late_night_rate;
   return { durationMinutes: duration, workMinutes: normal + night, nightMinutes: night, pay: Math.round(pay) };
+}
+
+/** シフトの給料見込み。時給を後から変えても反映されるよう、今の勤務先設定で計算し直す */
+export function shiftPay(s: Shift, workplaces: Workplace[]): number {
+  const wp = workplaces.find((w) => w.id === s.workplace_id);
+  return wp ? calcPay(wp, s.start_time, s.end_time, s.break_minutes).pay : s.estimated_pay;
 }

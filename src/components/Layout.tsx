@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { todayISO } from '../lib/time';
 
 export default function Layout() {
-  const { me, signOut } = useApp();
+  const { me } = useApp();
   const loc = useLocation();
   const dayMatch = loc.pathname.match(/^\/day\/(\d{4}-\d{2}-\d{2})/);
   const newDate = dayMatch?.[1] ?? todayISO();
@@ -30,15 +30,10 @@ export default function Layout() {
             シフト取込
           </NavLink>
         )}
-        <button
-          className="tab"
-          onClick={() => {
-            if (confirm('ログアウトしますか？')) void signOut();
-          }}
-        >
+        <NavLink to="/settings" className="tab">
           <span className={`tab-icon dot dot-${me.color}`} aria-hidden />
-          {me.display_name}
-        </button>
+          設定
+        </NavLink>
       </nav>
     </div>
   );

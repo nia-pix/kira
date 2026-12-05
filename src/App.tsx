@@ -12,6 +12,8 @@ import DayPage from './pages/DayPage';
 import EventFormPage from './pages/EventFormPage';
 import ShiftFormPage from './pages/ShiftFormPage';
 import ImportPage from './pages/ImportPage';
+import SettingsPage from './pages/SettingsPage';
+import WorkplaceFormPage from './pages/WorkplaceFormPage';
 
 /** 招待・再設定リンクで入ったがパスワード未設定。リロードしても設定画面に戻れるよう保存しておく */
 const PW_KEY = 'kira-needs-password';
@@ -111,6 +113,10 @@ export default function App() {
       profiles: state.profiles,
       workplaces: state.workplaces,
       signOut: () => api.signOut(),
+      reloadWorkplaces: async () => {
+        const workplaces = await api.listWorkplaces();
+        setState((s) => (s.status === 'ready' ? { ...s, workplaces } : s));
+      },
     };
   }, [state]);
 
@@ -156,6 +162,9 @@ export default function App() {
           <Route path="/shift/new" element={<ShiftFormPage />} />
           <Route path="/shift/:id" element={<ShiftFormPage />} />
           <Route path="/import" element={<ImportPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/workplace/new" element={<WorkplaceFormPage />} />
+          <Route path="/workplace/:id" element={<WorkplaceFormPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

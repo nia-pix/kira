@@ -1,6 +1,7 @@
 import { useApp } from '../lib/store';
 import type { Shift } from '../lib/types';
 import { formatHours, span, yen } from '../lib/time';
+import { shiftPay } from '../lib/pay';
 
 export default function PaySummary({ shifts, month }: { shifts: Shift[]; month: number }) {
   const { workplaces, profiles } = useApp();
@@ -18,7 +19,7 @@ export default function PaySummary({ shifts, month }: { shifts: Shift[]; month: 
               const [a, b] = span(s.start_time, s.end_time);
               return sum + (b - a) - s.break_minutes;
             }, 0);
-            return { wp, count: list.length, minutes, pay: list.reduce((sum, s) => sum + s.estimated_pay, 0) };
+            return { wp, count: list.length, minutes, pay: list.reduce((sum, s) => sum + shiftPay(s, workplaces), 0) };
           })
           .filter((r) => r.count > 0);
         const total = rows.reduce((s, r) => s + r.pay, 0);

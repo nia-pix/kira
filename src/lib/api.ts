@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { CalEvent, NewEvent, NewShift, Profile, Shift, Workplace } from './types';
+import type { CalEvent, NewEvent, NewShift, NewWorkplace, Profile, Shift, Workplace } from './types';
 import { shortTime } from './time';
 import { cleanAuthParams, parseAuthRedirect, type AuthLinkType } from './authRedirect';
 
@@ -27,6 +27,8 @@ export interface Api {
   signOut(): Promise<void>;
   listProfiles(): Promise<Profile[]>;
   listWorkplaces(): Promise<Workplace[]>;
+  saveWorkplace(w: NewWorkplace): Promise<void>;
+  deleteWorkplace(id: string): Promise<void>;
   listEvents(from: string, to: string): Promise<CalEvent[]>;
   getEvent(id: string): Promise<CalEvent | null>;
   getShift(id: string): Promise<Shift | null>;
@@ -138,6 +140,17 @@ class SupabaseApi implements Api {
     const rows = check(await this.sb.from('workplaces').select('*').order('sort_order')) as Workplace[];
     return rows.map((w) => ({ ...w, late_night_rate: Number(w.late_night_rate) }));
   }
+  async saveWorkplace(w: NewWorkplace) {
+    const { id, ...rest } = w;
+    const res = id ? await this.sb.from('workplaces').update(rest).eq('id', id) : await this.sb.from('workplaces').insert(rest);
+    if (res.error?.code === '23505') throw new Error('同じキーワードのバイト先がもうあります');
+    check(res);
+  }
+  async deleteWorkplace(id: string) {
+    const res = await this.sb.from('workplaces').delete().eq('id', id);
+    if (res.error?.code === '23503') throw new Error('このバイト先のシフトが登録されているので削除できません');
+    check(res);
+  }
   async listEvents(from: string, to: string) {
     const rows = check(
       await this.sb.from('events').select('*').gte('date', from).lte('date', to).order('date').order('start_time', { nullsFirst: true }),
@@ -206,6 +219,7 @@ const DEMO_WORKPLACES: Workplace[] = [
 
 interface DemoState {
   userId: string | null;
+  workplaces?: Workplace[];
   events: CalEvent[];
   shifts: Shift[];
 }
@@ -267,7 +281,20 @@ class DemoApi implements Api {
     return DEMO_PROFILES;
   }
   async listWorkplaces() {
-    return DEMO_WORKPLACES;
+    return [...(this.load().workplaces ?? DEMO_WORKPLACES)].sort((a, b) => a.sort_order - b.sort_order);
+  }
+  async saveWorkplace(w: NewWorkplace) {
+    const s = this.load();
+    const list = s.workplaces ?? [...DEMO_WORKPLACES];
+    if (list.some((x) => x.keyword === w.keyword && x.id !== w.id)) throw new Error('同じキーワードのバイト先がもうあります');
+    s.workplaces = w.id ? list.map((x) => (x.id === w.id ? ({ ...x, ...w } as Workplace) : x)) : [...list, { ...w, id: uid() }];
+    this.save(s);
+  }
+  async deleteWorkplace(id: string) {
+    const s = this.load();
+    if (s.shifts.some((x) => x.workplace_id === id)) throw new Error('このバイト先のシフトが登録されているので削除できません');
+    s.workplaces = (s.workplaces ?? DEMO_WORKPLACES).filter((x) => x.id !== id);
+    this.save(s);
   }
   async listEvents(from: string, to: string) {
     return this.load()
