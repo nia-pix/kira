@@ -109,7 +109,7 @@ function ItemList({ items }: { items: DayItem[] }) {
     <ul className="item-list">
       {items.map((it) => (
         <li key={it.key}>
-          <Link to={`/${it.kind}/${it.id}`} className={`item tone-${it.tone}`}>
+          <Link to={`/${it.kind}/${it.id}`} className={`item tone-${it.tone} ${it.hue ?? ''}`}>
             <span className="item-time">{it.label}</span>
             <span className="item-body">
               <span className="item-title">{it.title}</span>

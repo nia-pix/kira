@@ -873,3 +873,58 @@ textarea.mono {
   white-space: nowrap;
   font-weight: normal;
 }
+
+/* ---------- 中身の色（バイト先ごと・学校）: 背景だけ変え、左の線は人の色のまま ---------- */
+:root {
+  --hue-0-bg: #fddcb8; --hue-0-ink: #8a4300;   /* オレンジ */
+  --hue-1-bg: #d7f0de; --hue-1-ink: #1b5e33;   /* グリーン */
+  --hue-2-bg: #e8defa; --hue-2-ink: #4f318f;   /* バイオレット */
+  --hue-3-bg: #d3eff0; --hue-3-ink: #14585a;   /* ティール */
+  --hue-4-bg: #f8f0a6; --hue-4-ink: #5e5200;   /* イエロー */
+  --hue-5-bg: #e9efc9; --hue-5-ink: #4f5a10;   /* オリーブ */
+  --school-bg: #e6e7ea; --school-ink: #3d3f45;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hue-0-bg: #4d2c10; --hue-0-ink: #ffc58f;
+    --hue-1-bg: #183d27; --hue-1-ink: #9be2b4;
+    --hue-2-bg: #33264f; --hue-2-ink: #cdb8ff;
+    --hue-3-bg: #123c3d; --hue-3-ink: #93dcdd;
+    --hue-4-bg: #45400f; --hue-4-ink: #f0e27a;
+    --hue-5-bg: #363d12; --hue-5-ink: #d6e28c;
+    --school-bg: #2c2e33; --school-ink: #c9cbd1;
+  }
+}
+.chip.hue-0, .item.hue-0, .swatch-bg.hue-0 { background: var(--hue-0-bg); color: var(--hue-0-ink); }
+.chip.hue-1, .item.hue-1, .swatch-bg.hue-1 { background: var(--hue-1-bg); color: var(--hue-1-ink); }
+.chip.hue-2, .item.hue-2, .swatch-bg.hue-2 { background: var(--hue-2-bg); color: var(--hue-2-ink); }
+.chip.hue-3, .item.hue-3, .swatch-bg.hue-3 { background: var(--hue-3-bg); color: var(--hue-3-ink); }
+.chip.hue-4, .item.hue-4, .swatch-bg.hue-4 { background: var(--hue-4-bg); color: var(--hue-4-ink); }
+.chip.hue-5, .item.hue-5, .swatch-bg.hue-5 { background: var(--hue-5-bg); color: var(--hue-5-ink); }
+.chip.hue-school, .item.hue-school, .swatch-bg.hue-school { background: var(--school-bg); color: var(--school-ink); }
+.item[class*='hue-'] .item-sub,
+.item[class*='hue-'] .item-time {
+  color: inherit;
+  opacity: 0.75;
+}
+.chip-time.after {
+  margin: 0 0 0 2px;
+  font-size: 0.9em;
+}
+.legend-wrap {
+  padding: 2px 4px 8px;
+}
+.legend-wrap .legend {
+  padding: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.legend-kinds {
+  margin-top: 6px;
+}
+.swatch-bg {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}

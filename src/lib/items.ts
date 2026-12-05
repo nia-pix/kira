@@ -2,6 +2,7 @@ import type { CalEvent, Color, Profile, Shift, Workplace } from './types';
 import { formatRange, parseISODate, span, toISODate, toMinutes } from './time';
 import type { Interval } from './freeTime';
 import { shiftPay } from './pay';
+import { assignHues } from './palette';
 
 export type Tone = Color | 'both';
 
@@ -27,6 +28,8 @@ export interface DayItem {
   continued: boolean;
   memo: string | null;
   sub?: string;
+  /** 背景色の種類（バイト先ごと hue-0〜5、学校 hue-school）。なければ人の色 */
+  hue?: string;
 }
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -40,6 +43,7 @@ function eventDays(e: CalEvent): string[] {
 }
 
 function eventItems(e: CalEvent, tone: Tone): DayItem[] {
+  const hue = e.category === '学校' && tone !== 'both' ? 'hue-school' : undefined;
   const days = eventDays(e);
   const multi = days.length > 1;
   return days.map((day, i) => {
@@ -67,6 +71,7 @@ function eventItems(e: CalEvent, tone: Tone): DayItem[] {
       multiDay: multi,
       continued: !first,
       memo: e.memo,
+      hue,
       sub: multi ? `${e.category}・${days.length}日間` : e.category,
     };
   });
@@ -78,6 +83,7 @@ export function buildItems(
   profiles: Profile[],
   workplaces: Workplace[],
 ): Map<string, DayItem[]> {
+  const hues = assignHues([...workplaces.map((w) => w.name), ...shifts.map((s) => s.workplace_name)]);
   const color = (id: string | null): Tone => (id == null ? 'both' : profiles.find((p) => p.id === id)?.color ?? 'coral');
   const all: DayItem[] = [
     ...events.flatMap((e) => eventItems(e, color(e.owner_id))),
@@ -98,6 +104,7 @@ export function buildItems(
         multiDay: false,
         continued: false,
         memo: s.memo,
+        hue: hues.has(s.workplace_name) ? `hue-${hues.get(s.workplace_name)}` : undefined,
         // 給料は本人にだけ（相手の勤務先＝時給は読めないので pay は null）
         sub: pay == null ? 'シフト' : `シフト・${pay.toLocaleString('ja-JP')}円見込み`,
       };

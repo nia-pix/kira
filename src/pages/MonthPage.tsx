@@ -40,7 +40,7 @@ export default function MonthPage() {
           今日
         </button>
       </header>
-      <Legend />
+      <Legend items={[...byDate.entries()].filter(([d]) => d >= range.from && d <= range.to).flatMap(([, v]) => v)} />
       {error && <p className="error">{error}</p>}
 
       <div className="cal">
@@ -86,10 +86,11 @@ export default function MonthPage() {
 function Chip({ item }: { item: DayItem }) {
   const time = item.start ? item.start.replace(/^0/, '') : '';
   return (
-    <span className={`chip tone-${item.tone} ${item.kind === 'shift' ? 'is-shift' : ''}`}>
+    <span className={`chip tone-${item.tone} ${item.hue ?? ''}`}>
       {item.continued && <span className="chip-time">→</span>}
-      {time && <span className="chip-time">{time}</span>}
+      {/* 名前が切れないよう名前を先に、時刻は後ろに小さく */}
       {item.title}
+      {time && <span className="chip-time after">{time}</span>}
     </span>
   );
 }
